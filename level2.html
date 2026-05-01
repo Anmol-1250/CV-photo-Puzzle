@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Motion Puzzle AI - Level 2</title>
+    <style>
+        :root {
+            --primary: #c084fc;
+            --primary-hover: #a855f7;
+            --success: #10b981;
+            --bg: #0f172a;
+            --glass: rgba(255, 255, 255, 0.05);
+            --glass-border: rgba(255, 255, 255, 0.1);
+        }
+
+        body {
+            margin: 0; padding: 0; font-family: 'Inter', system-ui, sans-serif;
+            background: radial-gradient(circle at center, #1e293b 0%, #0f172a 100%);
+            color: white; overflow: hidden; display: flex; flex-direction: column; align-items: center; height: 100vh;
+        }
+
+        header {
+            width: 100%; padding: 20px 0; text-align: center; background: rgba(15, 23, 42, 0.8);
+            backdrop-filter: blur(10px); border-bottom: 1px solid var(--glass-border); z-index: 10;
+        }
+
+        h1 {
+            margin: 0; font-size: 24px; font-weight: 800; letter-spacing: -0.025em;
+            background: linear-gradient(to right, #c084fc, #818cf8); -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+        }
+
+        #container {
+            position: relative; width: 90%; max-width: 900px; aspect-ratio: 16 / 9; background: #020617;
+            margin-top: 30px; border-radius: 24px; overflow: hidden; box-shadow: 0 0 50px rgba(0, 0, 0, 0.5); border: 1px solid var(--glass-border);
+        }
+
+        video, canvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: cover; }
+        #webcam, #output_canvas { transform: rotateY(180deg); }
+
+        #ui-layer {
+            position: fixed; bottom: 40px; left: 50%; transform: translateX(-50%); z-index: 100;
+            display: flex; gap: 15px; background: rgba(15, 23, 42, 0.6); padding: 12px; border-radius: 20px; backdrop-filter: blur(12px); border: 1px solid var(--glass-border);
+        }
+
+        button {
+            padding: 14px 28px; font-size: 15px; font-weight: 700; border: none; border-radius: 12px;
+            cursor: pointer; transition: all 0.3s; background: var(--primary); color: white;
+        }
+
+        button:hover { transform: translateY(-2px); box-shadow: 0 10px 15px -3px rgba(192, 132, 252, 0.4); }
+        button.secondary { background: var(--glass); border: 1px solid var(--glass-border); }
+
+        #status {
+            position: absolute; top: 25px; left: 50%; transform: translateX(-50%); padding: 10px 20px;
+            background: rgba(15, 23, 42, 0.7); backdrop-filter: blur(8px); border: 1px solid var(--glass-border); border-radius: 30px; font-size: 13px; color: #94a3b8; z-index: 100;
+        }
+
+        #overlay-screen {
+            position: fixed; inset: 0; background: rgba(15, 23, 42, 0.9); backdrop-filter: blur(15px);
+            display: flex; flex-direction: column; justify-content: center; align-items: center; z-index: 1000; transition: opacity 0.5s;
+        }
+
+        .modal { background: #1e293b; padding: 40px; border-radius: 32px; max-width: 500px; text-align: center; border: 1px solid var(--glass-border); }
+        .step-num { width: 32px; height: 32px; background: var(--primary); border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 800; margin-right: 15px; }
+        .instruction-step { display: flex; align-items: center; margin-bottom: 20px; text-align: left; }
+
+        #win-overlay {
+            position: absolute; inset: 0; background: rgba(2, 6, 23, 0.85); display: none;
+            flex-direction: column; justify-content: center; align-items: center; z-index: 1000; backdrop-filter: blur(12px);
+        }
+
+        #win-overlay h2 { font-size: 72px; background: linear-gradient(to bottom, #10b981, #34d399); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+
+        .loader { width: 60px; height: 60px; border: 4px solid var(--glass); border-top: 4px solid var(--primary); border-radius: 50%; animation: spin 1s linear infinite; }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+    </style>
+</head>
+<body>
+    <header><h1>MOTION PUZZLE AI - LEVEL 2</h1></header>
+    <div id="status">Initializing Level 2...</div>
+    <div id="container">
+        <video id="webcam" autoplay playsinline></video>
+        <canvas id="output_canvas"></canvas>
+        <div id="win-overlay">
+            <h2>LEVEL 2 MASTER!</h2>
+            <p style="color: #94a3b8; margin: 20px 0 30px;">Incredible! 16 pieces solved perfectly.</p>
+            <div style="display: flex; gap: 15px;">
+                <button onclick="window.game.reset(); document.getElementById('win-overlay').style.display='none';">Replay</button>
+                <button style="background: #1e293b;" onclick="location.href='index.html'">Back to Level 1</button>
+            </div>
+        </div>
+    </div>
+    <div id="ui-layer">
+        <button id="capture-btn">Capture 4x4 Area</button>
+        <button class="secondary" onclick="showInstructions()">Help</button>
+        <button class="secondary" style="color: #818cf8;" onclick="location.href='index.html'">Level 1</button>
+    </div>
+    <div id="overlay-screen">
+        <div id="loading-content" class="modal"><div class="loader" style="margin: 0 auto 30px;"></div><h3>Entering Level 2...</h3></div>
+        <div id="instruction-content" class="modal" style="display: none;">
+            <h2 style="margin-bottom: 25px; -webkit-text-fill-color: white;">Level 2: 4x4 Grid</h2>
+            <div class="instruction-step"><div class="step-num">1</div><div><strong>Frame:</strong> Use both hands to move the selection box.</div></div>
+            <div class="instruction-step"><div class="step-num">2</div><div><strong>Capture:</strong> Click "Capture 4x4 Area" to start.</div></div>
+            <div class="instruction-step"><div class="step-num">3</div><div><strong>Pinch:</strong> Touch your <strong>index finger and thumb</strong> together over a piece to grab it. 🤏</div></div>
+            <div class="instruction-step"><div class="step-num">4</div><div><strong>Solve:</strong> Drag and drop into the 16-piece grid!</div></div>
+            <button onclick="startGame()" style="width: 100%; margin-top: 10px;">Got it, let's play!</button>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+    <script type="module">
+        import { HandLandmarker, FilesetResolver } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.0";
+
+        class PuzzleGame {
+            constructor(config) {
+                this.gridSize = config.gridSize || 4;
+                this.pinchThreshold = config.pinchThreshold || 0.1;
+                this.lerpFactor = 0.2;
+                this.onWin = config.onWin || (() => {});
+                this.video = document.getElementById('webcam');
+                this.canvas = document.getElementById('output_canvas');
+                this.ctx = this.canvas.getContext('2d');
+                this.statusEl = document.getElementById('status');
+                this.tiles = []; this.isCaptured = false; this.capturedImage = null; this.draggingTile = null; this.selectionRect = null;
+                this.init();
+            }
+
+            async init() {
+                try {
+                    const vision = await FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.0/wasm");
+                    this.handLandmarker = await HandLandmarker.createFromOptions(vision, {
+                        baseOptions: { modelAssetPath: `https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task`, delegate: "GPU" },
+                        runningMode: "VIDEO", numHands: 2
+                    });
+                    await this.setupWebcam();
+                    document.getElementById('loading-content').style.display = 'none';
+                    document.getElementById('instruction-content').style.display = 'block';
+                    this.statusEl.innerText = "Level 2 Ready";
+                    this.renderLoop();
+                } catch (e) { this.statusEl.innerText = "Error: Use a local server (http) for AI features."; }
+            }
+
+            async setupWebcam() {
+                const s = await navigator.mediaDevices.getUserMedia({ video: { width: 1280, height: 720 } });
+                this.video.srcObject = s;
+                return new Promise(r => this.video.onloadedmetadata = () => { this.canvas.width = this.video.videoWidth; this.canvas.height = this.video.videoHeight; r(); });
+            }
+
+            calculateSelection() {
+                if (!this.results || this.results.landmarks.length < 2) return this.selectionRect;
+                const h1 = this.results.landmarks[0][8], h2 = this.results.landmarks[1][8];
+                const x1 = h1.x * this.canvas.width, y1 = h1.y * this.canvas.height, x2 = h2.x * this.canvas.width, y2 = h2.y * this.canvas.height;
+                return { x: Math.min(x1, x2), y: Math.min(y1, y2), w: Math.abs(x1 - x2), h: Math.abs(y1 - y2) };
+            }
+
+            captureAndShuffle() {
+                const area = this.calculateSelection();
+                if (!area || area.w < 50 || area.h < 50) return;
+                this.selectionRect = area;
+                const off = document.createElement('canvas'); off.width = area.w; off.height = area.h;
+                off.getContext('2d').drawImage(this.video, area.x, area.y, area.w, area.h, 0, 0, area.w, area.h);
+                this.capturedImage = off;
+                const tw = area.w / this.gridSize, th = area.h / this.gridSize;
+                this.tiles = [];
+                for (let r = 0; r < this.gridSize; r++) for (let c = 0; c < this.gridSize; c++) {
+                    const tx = area.x + c * tw, ty = area.y + r * th;
+                    this.tiles.push({ id: r * this.gridSize + c, currentX: tx, currentY: ty, visualX: tx, visualY: ty, sourceX: c * tw, sourceY: r * th, w: tw, h: th, targetX: tx, targetY: ty, scale: 0 });
+                }
+                const pos = this.tiles.map(t => ({ x: t.currentX, y: t.currentY }));
+                for (let i = pos.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [pos[i], pos[j]] = [pos[j], pos[i]]; }
+                this.tiles.forEach((t, i) => { t.currentX = pos[i].x; t.currentY = pos[i].y; t.visualX = t.currentX; t.visualY = t.currentY; t.scale = 0; });
+                this.isCaptured = true;
+            }
+
+            renderLoop() {
+                if (this.video.currentTime !== this.lastVideoTime) { this.lastVideoTime = this.video.currentTime; this.results = this.handLandmarker.detectForVideo(this.video, performance.now()); }
+                this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+                if (!this.isCaptured) { const cur = this.calculateSelection(); if (cur && cur.w > 20) { this.selectionRect = cur; this.drawSelectionBox(cur); } }
+                else this.drawPuzzle();
+                this.handleInteraction();
+                requestAnimationFrame(() => this.renderLoop());
+            }
+
+            drawSelectionBox(area) {
+                const t = performance.now() / 1000, p = Math.sin(t * 5) * 2;
+                this.ctx.strokeStyle = "rgba(192, 132, 252, 0.8)"; this.ctx.lineWidth = 4; this.ctx.setLineDash([15, 10]); this.ctx.lineDashOffset = -t * 30;
+                this.ctx.strokeRect(area.x - p, area.y - p, area.w + p * 2, area.h + p * 2); this.ctx.setLineDash([]);
+                this.ctx.fillStyle = "white"; [ [area.x, area.y], [area.x+area.w, area.y], [area.x, area.y+area.h], [area.x+area.w, area.y+area.h] ].forEach(pt => this.ctx.fillRect(pt[0]-6, pt[1]-6, 12, 12));
+            }
+
+            drawPuzzle() {
+                this.tiles.forEach(t => {
+                    t.scale += (1 - t.scale) * 0.1; t.visualX += (t.currentX - t.visualX) * this.lerpFactor; t.visualY += (t.currentY - t.visualY) * this.lerpFactor;
+                    this.ctx.save(); this.ctx.translate(t.visualX + t.w/2, t.visualY + t.h/2); this.ctx.scale(t.scale, t.scale); this.ctx.translate(-t.w/2, -t.h/2);
+                    this.ctx.drawImage(this.capturedImage, t.sourceX, t.sourceY, t.w, t.h, 0, 0, t.w, t.h);
+                    this.ctx.strokeStyle = "rgba(255,255,255,0.2)"; this.ctx.strokeRect(0, 0, t.w, t.h); this.ctx.restore();
+                });
+            }
+
+            handleInteraction() {
+                if (!this.results || !this.results.landmarks || this.results.landmarks.length === 0) { if (this.draggingTile) { this.snapToGrid(this.draggingTile); this.draggingTile = null; } return; }
+                let minD = 1.0, bestH = this.results.landmarks[0];
+                for (const h of this.results.landmarks) { const d = Math.sqrt(Math.pow(h[4].x-h[8].x,2) + Math.pow(h[4].y-h[8].y,2)); if (d < minD) { minD = d; bestH = h; } }
+                const cx = bestH[8].x * this.canvas.width, cy = bestH[8].y * this.canvas.height, isP = minD < this.pinchThreshold;
+                this.statusEl.innerText = `Status: Level 2 | Dist: ${minD.toFixed(3)} ${isP ? '[PINCH]' : ''}`;
+                if (this.isCaptured) {
+                    if (isP) {
+                        if (!this.draggingTile) { for (let i = this.tiles.length - 1; i >= 0; i--) { const t = this.tiles[i]; if (cx > t.currentX && cx < t.currentX + t.w && cy > t.currentY && cy < t.currentY + t.h) { this.draggingTile = t; this.draggingTile.oldX = t.currentX; this.draggingTile.oldY = t.currentY; break; } } }
+                        if (this.draggingTile) { this.draggingTile.currentX = cx - this.draggingTile.w/2; this.draggingTile.currentY = cy - this.draggingTile.h/2; }
+                    } else if (this.draggingTile) { this.snapToGrid(this.draggingTile); this.draggingTile = null; if (this.tiles.every(t => Math.abs(t.currentX - t.targetX) < 1 && Math.abs(t.currentY - t.targetY) < 1)) this.onWin(); }
+                }
+                const col = this.draggingTile ? "#10b981" : (isP ? "#f59e0b" : "white");
+                this.ctx.shadowBlur = 15; this.ctx.shadowColor = col; this.ctx.fillStyle = col;
+                this.ctx.beginPath(); this.ctx.arc(cx, cy, this.draggingTile ? 20 : 12, 0, Math.PI*2); this.ctx.fill();
+                this.ctx.shadowBlur = 0; this.ctx.strokeStyle = "white"; this.ctx.lineWidth = 2; this.ctx.stroke();
+            }
+
+            snapToGrid(tile) {
+                const dw = Math.sqrt(Math.pow(tile.currentX - tile.targetX, 2) + Math.pow(tile.currentY - tile.targetY, 2));
+                let tx, ty;
+                if (dw < tile.w * 0.45) { tx = tile.targetX; ty = tile.targetY; }
+                else { const c = Math.max(0, Math.min(this.gridSize-1, Math.round((tile.currentX - this.selectionRect.x)/tile.w))), r = Math.max(0, Math.min(this.gridSize-1, Math.round((tile.currentY - this.selectionRect.y)/tile.h))); tx = this.selectionRect.x + c * tile.w; ty = this.selectionRect.y + r * tile.h; }
+                const occ = this.tiles.find(t => t !== tile && Math.abs(t.currentX - tx) < 1 && Math.abs(t.currentY - ty) < 1);
+                if (occ) { occ.currentX = tile.oldX; occ.currentY = tile.oldY; }
+                tile.currentX = tx; tile.currentY = ty;
+            }
+
+            reset() { this.isCaptured = false; this.capturedImage = null; this.selectionRect = null; this.statusEl.innerText = "Select Area"; }
+        }
+
+        window.game = new PuzzleGame({ gridSize: 4, onWin: () => { document.getElementById('win-overlay').style.display = 'flex'; confetti({ particleCount: 200, spread: 80, origin: { y: 0.6 } }); } });
+        document.getElementById('capture-btn').onclick = () => window.game.captureAndShuffle();
+        window.startGame = () => { document.getElementById('overlay-screen').style.opacity = '0'; setTimeout(() => document.getElementById('overlay-screen').style.display = 'none', 500); };
+        window.showInstructions = () => { document.getElementById('instruction-content').style.display = 'block'; document.getElementById('overlay-screen').style.display = 'flex'; document.getElementById('overlay-screen').style.opacity = '1'; };
+    </script>
+</body>
+</html>
